@@ -1,0 +1,14 @@
+# Git pathspecs consumed by actions-template-sync. Keep only shared tooling.
+# A new template file stays excluded until it is explicitly included here.
+*
+:!scripts/**
+:!tests/test_template.py
+:!tests/test_service_group.py
+:!tests/test_template_sync.py
+:!packaging/debian/**
+:!packaging/service.in
+:!packaging/socket.in
+:!.go-version
+:!.govulncheck-version
+:!.gitattributes
+:!.gitignore
