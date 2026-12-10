@@ -1,6 +1,6 @@
 {
-  "name": "sample-app",
-  "version": "0.1.0",
+  "name": "checksum-tool",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -14,8 +14,8 @@
   },
   "dependencies": {
     "@lucide/vue": "1.72.0",
-    "tos-app-core": "https://github.com/LuYifei2011/tos-app-kit/releases/download/v0.3.1/tos-app-core-0.3.1.tgz",
-    "tos-app-ui-kit": "https://github.com/LuYifei2011/tos-app-kit/releases/download/v0.3.1/tos-app-ui-kit-0.3.1.tgz",
+    "tos-app-core": "https://github.com/LuYifei2011/tos-app-kit/releases/download/v0.3.2/tos-app-core-0.3.2.tgz",
+    "tos-app-ui-kit": "https://github.com/LuYifei2011/tos-app-kit/releases/download/v0.3.2/tos-app-ui-kit-0.3.2.tgz",
     "vue": "^3.5.24"
   },
   "devDependencies": {

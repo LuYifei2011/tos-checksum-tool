@@ -1,10 +1,16 @@
 {
-  "id": "sample-app",
-  "version": "0.1.0",
-  "name": { "zh-CN": "示例应用", "en-US": "Sample App" },
-  "description": { "zh-CN": "基于 TOS App Kit 的应用起点。", "en-US": "An application starter using TOS App Kit." },
-  "publisher": "Your Name",
-  "email": "you@example.com",
-  "help": "https://example.com/sample-app",
+  "id": "checksum-tool",
+  "version": "0.2.0",
+  "name": {
+    "zh-CN": "校验和工具",
+    "en-US": "Checksum Tool"
+  },
+  "description": {
+    "zh-CN": "计算多种文件校验和，生成与验证 GNU 格式校验清单。",
+    "en-US": "Calculate file checksums and generate or verify GNU checksum manifests."
+  },
+  "publisher": "LuYifei2011",
+  "email": "LuYifei2011@users.noreply.github.com",
+  "help": "https://github.com/LuYifei2011/tos-checksum-tool",
   "beta": true
 }

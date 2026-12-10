@@ -2,23 +2,27 @@ package main
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	tosapp "github.com/LuYifei2011/tos-app-kit/go"
-	appconfig "tos-app-template"
+	appconfig "tos-checksum-tool"
 )
 
 type application struct {
-	config appconfig.Config
-	web    string
-	dev    bool
-	verify tosapp.SessionVerifier
+	config         appconfig.Config
+	web            string
+	dev            bool
+	verify         tosapp.SessionVerifier
+	files          http.Handler
+	downloadClient *http.Client
+	devRoot        string
+	slots          chan struct{}
 }
 
 func localRequest(r *http.Request) bool {
@@ -51,6 +55,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	p := tosapp.StripAppPrefix(r.URL.Path, a.config.ID)
 	if p != "/api" && !strings.HasPrefix(p, "/api/") {
+		if !a.dev {
+			http.NotFound(w, r)
+			return
+		}
 		a.serveStatic(w, r, p)
 		return
 	}
@@ -63,8 +71,7 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !a.dev {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		r = r.WithContext(ctx)
-		if _, err := tosapp.Authenticate(r, a.verify); err != nil {
+		if _, err := tosapp.Authenticate(r.WithContext(ctx), a.verify); err != nil {
 			writeFailure(w, err)
 			return
 		}
@@ -79,18 +86,13 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			mode = "development"
 		}
 		tosapp.WriteJSON(w, 200, map[string]string{"id": a.config.ID, "version": a.config.Version, "mode": mode})
-	case "/api/echo":
-		if !requireMethod(w, r, http.MethodPost) {
-			return
-		}
-		var body struct {
-			Message string `json:"message"`
-		}
-		if tosapp.DecodeJSON(w, r, &body, 4096) != nil || !utf8.ValidString(body.Message) || utf8.RuneCountInString(body.Message) > 200 || strings.TrimSpace(body.Message) == "" {
-			writeFailure(w, &apiError{400, "MESSAGE_INVALID"})
-			return
-		}
-		tosapp.WriteJSON(w, 200, map[string]string{"message": body.Message})
+	case "/api/files/list", "/api/files/stat":
+		a.serveFiles(w, r, p)
+	case "/api/checksum":
+		a.serveChecksum(w, r)
+	case "/api/manifest/parse":
+		a.serveManifest(w, r)
+
 	default:
 		writeFailure(w, &apiError{404, "ENDPOINT_NOT_FOUND"})
 	}
@@ -132,4 +134,102 @@ func (a *application) serveStatic(w http.ResponseWriter, r *http.Request, p stri
 		w.Header().Set("Cache-Control", "no-store")
 	}
 	http.ServeContent(w, r, file, info.ModTime(), f)
+}
+
+func (a *application) serveChecksum(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	var body struct {
+		Path       string   `json:"path"`
+		Algorithms []string `json:"algorithms"`
+	}
+	if tosapp.DecodeJSON(w, r, &body, 16384) != nil {
+		writeFailure(w, &apiError{400, "REQUEST_INVALID"})
+		return
+	}
+	hashes, err := newHashes(body.Algorithms)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	// Reject overload instead of queueing authenticated requests indefinitely.
+	if a.slots != nil {
+		select {
+		case a.slots <- struct{}{}:
+			defer func() { <-a.slots }()
+		default:
+			writeFailure(w, &apiError{429, "CHECKSUM_BUSY"})
+			return
+		}
+	}
+	// Large NAS files can take longer than the shared server's 60-second default.
+	// The browser request remains cancellable, and hashing checks context per block.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(24 * time.Hour))
+	f, err := a.openFile(r, body.Path, -1)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	defer f.body.Close()
+	result, err := hashFile(r.Context(), io.LimitReader(f.body, f.size+1), hashes)
+	if err == nil {
+		err = f.verify(result.Size)
+	}
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	result.Path = body.Path
+	tosapp.WriteJSON(w, 200, result)
+}
+func (a *application) serveManifest(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	var body struct {
+		Path      string `json:"path"`
+		Content   string `json:"content"`
+		Base      string `json:"base"`
+		Algorithm string `json:"algorithm"`
+	}
+	if tosapp.DecodeJSON(w, r, &body, maxManifestSize+16384) != nil {
+		writeFailure(w, &apiError{400, "REQUEST_INVALID"})
+		return
+	}
+	if body.Path != "" {
+		if body.Content != "" || body.Base != "" {
+			writeFailure(w, &apiError{400, "REQUEST_INVALID"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+		defer cancel()
+		f, err := a.openFile(r.WithContext(ctx), body.Path, maxManifestSize)
+		if err != nil {
+			writeFailure(w, err)
+			return
+		}
+		defer f.body.Close()
+		content, err := io.ReadAll(io.LimitReader(f.body, f.size+1))
+		if err != nil {
+			writeFailure(w, &apiError{409, "FILE_READ_FAILED"})
+			return
+		}
+		if err := f.verify(int64(len(content))); err != nil {
+			writeFailure(w, err)
+			return
+		}
+		body.Content = string(content)
+		body.Base = path.Dir(body.Path)
+	}
+	if body.Base == "" || !strings.HasPrefix(body.Base, "/") || path.Clean(body.Base) != body.Base {
+		writeFailure(w, &apiError{400, "FILE_INVALID_PATH"})
+		return
+	}
+	result, err := parseManifest(body.Content, body.Algorithm, body.Base)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	tosapp.WriteJSON(w, 200, result)
 }

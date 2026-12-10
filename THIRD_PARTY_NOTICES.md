@@ -8,6 +8,6 @@
 | Vue、@vue/shared、@vue/reactivity、@vue/runtime-core、@vue/runtime-dom | 界面运行时 | MIT |
 | Lucide Vue（@lucide/vue） | 操作图标 | ISC |
 | Go | 编译后的运行时与标准库 | BSD-3-Clause |
-| golang.org/x/sys | 数据目录系统调用 | BSD-3-Clause |
+| golang.org/x/sys | 开发模式本地文件访问 | BSD-3-Clause |
 
 安装包在 `licenses/` 收录实际安装依赖及所选 Go 工具链的许可证。Vite、TypeScript、vue-tsc 等开发工具不随安装包部署。新增运行依赖后，更新本文件和打包脚本中的许可证列表。

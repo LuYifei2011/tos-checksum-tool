@@ -86,8 +86,8 @@ def tos_config(config, arch):
     return {
         "id": app_id, "icon": f"/images/icons/{app_id}.svg", "publisher": config["publisher"],
         "exec": True, "type": "iframe", "path": f"/{app_id}/", "resize": True, "maxmin": True,
-        "width": 960, "height": 600, "version": config["version"], "recommend": False,
-        "beta": config["beta"], "low_version": "7.0", "category": ["Utilities"], "relation": [],
+        "width": 1180, "height": 680, "version": config["version"], "recommend": False,
+        "beta": config["beta"], "low_version": "TOS7.0", "category": ["Utilities"], "relation": [],
         "platform": {"amd64": "x86_64", "arm64": "aarch64"}[arch], "application_type": "deb",
         "system_id": app_id, "package": app_id, "user": app_id, "allow_open_in_mobile": False, "help": config["help"],
     }
@@ -95,7 +95,7 @@ def tos_config(config, arch):
 
 def language_file(config):
     # TOS expects each language section. Untranslated entries use the supplied English text.
-    locales = "zh-cn zh-hk en-us ko-kr ja-jp de-de fr-fr it-it es-es pt-pt cs-cz da-dk nl-nl nb-no sv-se el-gr ro-ro hu-hu tr-tr pl-pl ru-ru uk-ua th-th vi-vn id-id ar-sa he-il".split()
+    locales = "zh-cn zh-hk en-us ko-kr ja-jp de-de fr-fr it-it es-es hu-hu pl-pl tr-tr ru-ru pt-pt cs-cz da-dk nl-nl nb-no sv-se el-gr ro-ro th-th vi-vn id-id ar-sa he-il uk-ua".split()
     sections = []
     for locale in locales:
         lang = "zh-CN" if locale == "zh-cn" else "en-US"

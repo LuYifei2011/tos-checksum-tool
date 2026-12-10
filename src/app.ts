@@ -1,4 +1,4 @@
-import { createTosApp } from 'tos-app-core'
+import { createFileProvider, createTosApp } from 'tos-app-core'
 import { createTosAppVue } from 'tos-app-core/vue'
 import manifest from '../app.json'
 
@@ -11,7 +11,8 @@ export const core = createTosApp({
   api: {
     blockOnAccessFailure: true,
     onAccessFailure: error => { if (error.kind === 'session') location.assign('/tos/') },
-    diagnosticPath: path => ['/info', '/echo'].includes(path) ? path : '/:endpoint',
+    diagnosticPath: path => ['/info', '/checksum', '/manifest/parse', '/files/list', '/files/stat'].includes(path) ? path : '/:endpoint',
   },
 })
+export const fileProvider = createFileProvider(core.api, { base: '/files' })
 export const tos = createTosAppVue(core)

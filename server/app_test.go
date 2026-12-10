@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	tosapp "github.com/LuYifei2011/tos-app-kit/go"
-	appconfig "tos-app-template"
+	appconfig "tos-checksum-tool"
 )
 
 func testApp(t *testing.T) *application {
@@ -31,22 +31,47 @@ func request(method, path, body string) *http.Request {
 	return r
 }
 
-func TestMountedRoutesAndStaticBoundaries(t *testing.T) {
+func TestMountedAPIRoutes(t *testing.T) {
 	a := testApp(t)
-	for _, path := range []string{"/", "/other-app/", "/v2/proxy/other-app/", "/api/info", "/other-app/api/info", "/v2/proxy/other-app/api/info"} {
+	for _, path := range []string{"/api/info", "/other-app/api/info", "/v2/proxy/other-app/api/info"} {
 		w := httptest.NewRecorder()
 		a.ServeHTTP(w, request("GET", path, ""))
 		if w.Code != 200 || w.Header().Get("X-TOS-App-Version") != "1.2.3" {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
 		}
 	}
+}
+
+func TestProductionDoesNotServeStaticFiles(t *testing.T) {
+	a := testApp(t)
+	for _, method := range []string{"GET", "HEAD", "POST"} {
+		for _, path := range []string{"/", "/index.html", "/other-app/", "/v2/proxy/other-app/", "/other-app-evil/api/info"} {
+			w := httptest.NewRecorder()
+			a.ServeHTTP(w, request(method, path, ""))
+			if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "<h1>template</h1>") {
+				t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body.String())
+			}
+		}
+	}
+}
+
+func TestDevelopmentStaticFiles(t *testing.T) {
+	a := testApp(t)
+	a.dev = true
 	if err := os.Mkdir(filepath.Join(a.web, "private"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	for _, path := range []string{"/", "/other-app/", "/v2/proxy/other-app/"} {
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1:18947"+path, nil))
+		if w.Code != http.StatusOK || w.Body.String() != "<h1>template</h1>" {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+	}
 	for _, path := range []string{"/private/", "/missing", "/other-app-evil/api/info"} {
 		w := httptest.NewRecorder()
-		a.ServeHTTP(w, request("GET", path, ""))
-		if w.Code != 404 {
+		a.ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1:18947"+path, nil))
+		if w.Code != http.StatusNotFound {
 			t.Fatalf("%s: %d", path, w.Code)
 		}
 	}
@@ -71,7 +96,7 @@ func TestAuthenticationRejectsBeforeBusinessHandler(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			a := testApp(t)
-			r := request("POST", "/api/echo", `{"message":"secret"}`)
+			r := request("POST", "/api/checksum", `{"path":"secret","algorithms":["sha256"]}`)
 			test.mutate(r, a)
 			w := httptest.NewRecorder()
 			a.ServeHTTP(w, r)
@@ -82,31 +107,9 @@ func TestAuthenticationRejectsBeforeBusinessHandler(t *testing.T) {
 	}
 }
 
-func TestEchoValidationAndMethods(t *testing.T) {
-	a := testApp(t)
-	for _, test := range []struct {
-		method, body string
-		status       int
-	}{
-		{"POST", `{"message":"你好 <script>"}`, 200},
-		{"POST", `{"message":" "}`, 400},
-		{"POST", `{"message":"ok","unknown":true}`, 400},
-		{"POST", `{"message":"ok"} {}`, 400},
-		{"POST", `{"message":"` + strings.Repeat("a", 201) + `"}`, 400},
-		{"POST", strings.Repeat("x", 5000), 400},
-		{"GET", "", 405},
-	} {
-		w := httptest.NewRecorder()
-		a.ServeHTTP(w, request(test.method, "/api/echo", test.body))
-		if w.Code != test.status {
-			t.Fatalf("%s %s: %d %s", test.method, test.body[:min(30, len(test.body))], w.Code, w.Body.String())
-		}
-	}
-}
-
 func TestPreflightWithoutSession(t *testing.T) {
 	a := testApp(t)
-	r := request("OPTIONS", "/api/echo", "")
+	r := request("OPTIONS", "/api/checksum", "")
 	r.Header.Del("Cookie")
 	r.Header.Del("X-Csrf-Token")
 	w := httptest.NewRecorder()

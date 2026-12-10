@@ -51,10 +51,8 @@ def main():
             parser.exit(1, f"Refusing to replace existing group {name}\n")
     try:
         run("dpkg", "--install", package)
-        assert not (app / "data").exists(), "data initialization must wait for the TOS account"
-        for name in ("site", "webui"):
-            assert (app / name / "index.html").is_file()
-        assert (app / "site/index.html").read_bytes() == (app / "webui/index.html").read_bytes()
+        assert not (app / "data").exists()
+        assert (app / "webui/index.html").is_file()
         # postinst must provision the group before the platform creates its user.
         installed_gid = grp.getgrnam(app_id).gr_gid
         assert installed_gid > 0
@@ -79,50 +77,49 @@ def main():
         assert response.status == 401, "socket must enforce authentication"
         response.read()
         connection.close()
+        static = http.client.HTTPConnection("localhost", timeout=5)
+        static.sock = socket.socket(socket.AF_UNIX)
+        static.sock.settimeout(5)
+        static.sock.connect(str(socket_path))
+        static.request("GET", "/")
+        page = static.getresponse()
+        assert page.status == 404
+        assert (app / "webui/index.html").read_bytes() not in page.read()
+        static.close()
         data = app / "data"
-        assert data.stat().st_uid == account.pw_uid and data.stat().st_mode & 0o777 == 0o700
+        assert not data.exists(), "checksum service must work without persistent data"
         pid = int(run("systemctl", "show", "--property=MainPID", "--value", service).stdout)
         assert Path(f"/proc/{pid}").stat().st_uid == account.pw_uid
         dedicated_gid = grp.getgrnam(app_id).gr_gid
         assert dedicated_gid == installed_gid and dedicated_gid != account.pw_gid
         assert Path(f"/proc/{pid}").stat().st_gid == dedicated_gid
-        assert data.stat().st_gid == account.pw_gid
         assert socket_path.stat().st_uid == account.pw_uid
         assert socket_path.stat().st_gid == dedicated_gid
         assert socket_path.stat().st_mode & 0o777 == 0o660
+        # Emulate data retained from an older installation.
+        data.mkdir(mode=0o700)
         record = data / "retain.txt"
         record.write_text("user data")
         run("systemctl", "stop", service)
         assert not socket_path.exists()
-        data.rename(app / "saved-data")
-        data.symlink_to(app / "saved-data", target_is_directory=True)
-        run("systemctl", "start", service, check=False)
-        wait_state(service, "failed")
-        assert record.read_text() == "user data"
-        assert run("systemctl", "show", "--property=NRestarts", "--value", service).stdout.strip() == "0"
-        data.unlink()
-        (app / "saved-data").rename(data)
-        run("systemctl", "reset-failed", service, sock_unit)
         run("systemctl", "start", service)
         wait_state(service, "active")
-        for name in ("site", "webui"):
-            (app / name / "index.html").write_text("old frontend")
-            (app / name / "stale.js").write_text("old resource")
+        (app / "webui").mkdir(exist_ok=True)
+        (app / "webui" / "index.html").write_text("old frontend")
+        (app / "webui" / "stale.js").write_text("old resource")
         run("dpkg", "--install", package)
         wait_state(service, "active")
         assert grp.getgrnam(app_id).gr_gid == installed_gid
-        for name in ("site", "webui"):
-            assert not (app / name / "stale.js").exists()
-            assert (app / name / "index.html").read_text() != "old frontend"
-        assert (app / "site/index.html").read_bytes() == (app / "webui/index.html").read_bytes()
+        assert not (app / "webui/stale.js").exists()
+        assert (app / "webui/index.html").read_text() != "old frontend"
         assert record.read_text() == "user data"
         run("dpkg", "--remove", app_id)
         run("dpkg", "--purge", app_id)
-        assert not (app / "site").exists() and not (app / "webui").exists() and not socket_path.exists()
+        assert not (app / "webui").exists() and not socket_path.exists()
         assert record.read_text() == "user data"
         assert run("systemctl", "is-enabled", service, check=False).returncode != 0
         assert run("systemctl", "is-enabled", sock_unit, check=False).returncode != 0
-        print("PASS systemd: install-time group provisioning, delayed account, dedicated GID, non-root HTTP, socket ownership, unsafe data rejection, recovery, upgrade, removal")
+        print("PASS systemd: install-time group provisioning, delayed account, dedicated GID, non-root HTTP, socket ownership, stateless startup, restart, upgrade, removal")
     except Exception:
         print(run("journalctl", "-u", service, "-n", "80", "--no-pager", check=False).stdout, file=sys.stderr)
         raise
