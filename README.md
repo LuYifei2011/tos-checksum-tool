@@ -29,6 +29,8 @@ ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  example.txt
 在 TOS 应用中心手动安装对应 NAS 架构的 Deb，启用后从桌面打开「校验和工具」。普通用户需由管理员授予应用访问权限。
 在共享目录放入内容为 `abc` 的三字节文件（无换行），添加该文件并计算 SHA-256，结果应与上例相同。下载清单，放回同一目录，在「验证清单」中打开它，应显示一致。
 
+本版候选包已在 TOS 7.0.1773（x86_64）通过应用中心手动安装，服务自动启动。从桌面打开文件选择器成功。选择删除配置卸载后，两处 systemd socket 软链接均已清除。ARM64 尚未在真机验证。
+
 ## 本地开发
 
 需要 Node.js 24、Python 3.10+ 和 `.go-version` 指定的 Go。
@@ -57,7 +59,7 @@ go vet ./...
 npm run build
 python3 scripts/build-package.py amd64
 python3 scripts/build-package.py arm64
-python3 scripts/verify-package.py build/checksum-tool_0.2.0_*.deb
+python3 scripts/verify-package.py build/checksum-tool_0.2.1_*.deb
 ```
 
-安装包为 `build/checksum-tool_0.2.0_{amd64,arm64}.deb`。本地测试覆盖算法已知向量、GNU 清单互操作、路径边界、符号链接、取消、认证、请求校验和打包结构。Linux systemd 生命周期由 CI 验证；NAS 真机安装、平台文件权限、代理长请求、HTTPS、ARM 和 TNAS Mobile 尚待目标环境验收。Mobile 入口保持模板默认关闭。
+安装包为 `build/checksum-tool_0.2.1_{amd64,arm64}.deb`。本地测试覆盖算法已知向量、GNU 清单互操作、路径边界、符号链接、取消、认证、请求校验和打包结构。Linux systemd 生命周期由 CI 验证。不同用户的文件权限、代理长请求、HTTPS 和 TNAS Mobile 尚待专项验收。Mobile 入口保持模板默认关闭。

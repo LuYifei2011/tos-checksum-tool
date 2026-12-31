@@ -29,7 +29,8 @@ configure)
     # Publish the static directory served by TOS.
     if [ -d "$app/webui.previous" ] && [ ! -d "$app/webui" ]; then mv "$app/webui.previous" "$app/webui"; fi
     rm -rf -- "$app/webui.next" "$app/webui.previous"
-    install -d -m 0755 "$app/webui.next"
+    # TOS may put its /usr/sbin/install wrapper first in PATH.
+    /usr/bin/install -d -m 0755 "$app/webui.next"
     trap 'rm -rf -- "$app/webui.next"' 0
     tar -xjf "$app/webui.bz2" -C "$app/webui.next"
     test -f "$app/webui.next/index.html"

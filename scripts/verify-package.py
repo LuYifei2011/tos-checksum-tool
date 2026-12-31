@@ -70,6 +70,9 @@ def verify(package):
         start_args = next(line for line in service.splitlines() if line.startswith("ExecStart=")).split()[1:]
         assert not any(arg.startswith("-") and arg.lstrip("-").split("=", 1)[0] in {"web", "dev"} for arg in start_args), "production unit enables development static serving"
         with tarfile.open(fileobj=io.BytesIO(get("webui.bz2")), mode="r:bz2") as web:
+            for asset in web:
+                assert asset.isdir() or asset.isfile(), asset.name
+                assert (asset.uid, asset.gid, asset.mode) == (0, 0, 0o755 if asset.isdir() else 0o644), asset.name
             files = {item.name: web.extractfile(item).read() for item in web if item.isfile()}
             assert files == {str(item.relative_to(ROOT / "dist")): item.read_bytes() for item in (ROOT / "dist").rglob("*") if item.is_file()}
             html = files["index.html"].decode()

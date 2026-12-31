@@ -27,6 +27,7 @@ class InstallGroupTests(unittest.TestCase):
                 marker.touch()
             env = dict(os.environ, PATH=str(fake_bin) + os.pathsep + os.environ['PATH'], GROUP_MARKER=str(marker), TEST_CALLS=str(calls), TEST_GID=str(group_gid), ACCOUNT_READY='1' if account else '0')
             commands = {
+                'install': 'echo unexpected-tos-install >&2; exit 95',
                 'id': '[ "$ACCOUNT_READY" = 1 ]',
                 'getent': ('exit 3' if lookup_fails else '[ "$1" = group ] && [ "$2" = test-app ] || exit 1\n[ -f "$GROUP_MARKER" ] || exit 2\necho "test-app:x:$TEST_GID:"'),
                 'groupadd': 'echo "groupadd $*" >> "$TEST_CALLS"\n' + ('exit 10' if create_fails else 'touch "$GROUP_MARKER"'),
@@ -91,6 +92,41 @@ class InstallGroupTests(unittest.TestCase):
         first, _, _, calls = self.run_install(existing=True, group_gid=0)
         self.assertNotEqual(first.returncode, 0)
         self.assertEqual(calls, '')
+
+    def test_postrm_removes_only_our_socket_links_and_skips_upgrade(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            app, units = base / 'app', base / 'system'
+            wants = units / 'sockets.target.wants'
+            wants.mkdir(parents=True)
+            unit = 'test-app.socket'
+            target = app / 'init.d' / unit
+            links = [units / unit, wants / unit]
+            systemctl = base / 'systemctl'
+            systemctl.write_text('#!/bin/sh\n[ "$1" = daemon-reload ]\n')
+            systemctl.chmod(0o755)
+            script = (ROOT / 'packaging/debian/postrm.in').read_text().replace('@APP_ID@', 'test-app')
+            script = script.replace('/usr/local/test-app', str(app)).replace('/var/api/', str(base) + '/')
+            script = script.replace('/etc/systemd/system', str(units))
+
+            def run(action):
+                env = dict(os.environ, PATH=str(base) + os.pathsep + os.environ['PATH'])
+                subprocess.run(['/bin/bash', '-s', '--', action], input=script, text=True, env=env, check=True)
+
+            for action in ('remove', 'purge'):
+                for link in links:
+                    link.symlink_to(target)  # dpkg already removed the packaged unit
+                run('upgrade')
+                self.assertTrue(all(link.is_symlink() for link in links))
+                run(action)
+                run(action)
+                self.assertFalse(any(link.is_symlink() for link in links))
+            links[0].symlink_to(base / 'unrelated.socket')
+            links[1].write_text('administrator override')
+            run('remove')
+            self.assertEqual(os.readlink(links[0]), str(base / 'unrelated.socket'))
+            self.assertEqual(links[1].read_text(), 'administrator override')
+
 
 if __name__ == '__main__':
     unittest.main()

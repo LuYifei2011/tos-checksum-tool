@@ -28,6 +28,16 @@ def archive(directory, excludes=()):
     return data.getvalue()
 
 
+def web_metadata(member):
+    # TOS serves these files directly. Never inherit the build user's UID or umask.
+    if not (member.isdir() or member.isfile()):
+        raise ValueError(f"Unexpected web asset: {member.name}")
+    member.uid = member.gid = 0
+    member.uname = member.gname = "root"
+    member.mode = 0o755 if member.isdir() else 0o644
+    return member
+
+
 def render(source, target, app_id):
     target.write_text(source.read_text().replace("@APP_ID@", app_id))
 
@@ -59,7 +69,7 @@ def build(arch, go="go", release=False):
     shutil.copy(ROOT / "packaging/icon.svg", app / "images/icons" / f"{app_id}.svg")
     with tarfile.open(app / "webui.bz2", "w:bz2", format=tarfile.USTAR_FORMAT) as tar:
         for item in sorted((ROOT / "dist").rglob("*")):
-            tar.add(item, arcname=str(item.relative_to(ROOT / "dist")), recursive=False)
+            tar.add(item, arcname=str(item.relative_to(ROOT / "dist")), recursive=False, filter=web_metadata)
     for name in ("README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"):
         shutil.copy(ROOT / name, app)
     shutil.copytree(ROOT / "docs", app / "docs")

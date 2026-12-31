@@ -114,6 +114,9 @@ def main():
         assert (app / "webui/index.html").read_text() != "old frontend"
         assert record.read_text() == "user data"
         run("dpkg", "--remove", app_id)
+        for directory in (Path("/etc/systemd/system"), Path("/etc/systemd/system/sockets.target.wants")):
+            link = directory / sock_unit
+            assert not link.is_symlink(), f"Socket symlink left after removal: {link}"
         run("dpkg", "--purge", app_id)
         assert not (app / "webui").exists() and not socket_path.exists()
         assert record.read_text() == "user data"

@@ -11,6 +11,14 @@ remove|purge)
         fi
     done
     if [ -S /var/api/@APP_ID@.sock ] || [ -L /var/api/@APP_ID@.sock ]; then rm -f /var/api/@APP_ID@.sock; fi
+    # TOS can leave both links behind when the socket unit is already gone.
+    unit=@APP_ID@.socket
+    for dir in /etc/systemd/system /etc/systemd/system/sockets.target.wants; do
+        link="$dir/$unit"
+        if [ -L "$link" ] && [ "$(readlink -- "$link")" = "$app/init.d/$unit" ]; then
+            rm -f -- "$link"
+        fi
+    done
     systemctl daemon-reload
     ;;
 esac
